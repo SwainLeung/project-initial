@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "budget_tokens": 2500,
+  "chars_per_token": 4,
+  "triad": {
+    "governance": {
+      "repo": "https://github.com/SwainLeung/AI-Agent-Governance.git",
+      "ref": "main",
+      "commit": "ac06c6937f6cf8a46e2fddc577f059ec10db56fa",
+      "mount": ".ai-triad/AI-Agent-Governance",
+      "route": "治理 / 边界 / 私有化"
+    },
+    "manager": {
+      "repo": "https://github.com/SwainLeung/ai-agent-manager.git",
+      "ref": "main",
+      "commit": "dc6927aae2b05f829a2c83376a1e1bde152ee6e3",
+      "mount": ".ai-triad/ai-agent-manager",
+      "route": "技能路由 / 脚本 vs Skill / 执行图"
+    },
+    "coding": {
+      "repo": "https://github.com/SwainLeung/ai-coding.git",
+      "ref": "main",
+      "commit": "534abdd889965596b0e8c072d7a9bd41925fa411",
+      "mount": ".ai-triad/ai-coding",
+      "route": "交付门禁 / 测试 / oracle / 审计"
+    }
+  }
+}

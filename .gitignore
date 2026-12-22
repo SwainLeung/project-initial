@@ -1,0 +1,17 @@
+# Triad checkouts fetched by init.py (never committed)
+.ai-triad/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Local agent handoff pointer
+HANDOFF.md
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Local input note that seeded this repository
+/idea/
