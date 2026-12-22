@@ -4,6 +4,13 @@
 
 [AI-Agent-Governance](https://github.com/SwainLeung/AI-Agent-Governance)（治理面）、[ai-agent-manager](https://github.com/SwainLeung/ai-agent-manager)（控制面）、[ai-coding](https://github.com/SwainLeung/ai-coding)（交付门禁面 / VibeDelivery）各自维护规则。`project-initial` 不复制、不改写它们，只负责在项目第 0 天用最小的上下文成本把它们接好：仓库本身只保留“指针”和一份确定性的引导脚本。
 
+## 当前状态
+
+- 当前里程碑：**0.1.0**（2026-12-22，尚未打 git tag），变更记录见 [CHANGELOG.md](CHANGELOG.md)
+- 交付状态：核心启动闭环可用；12 个离线测试通过，详见 [CHECKLIST.md](CHECKLIST.md)
+- 启动链预算：9,839 字符 ≈ 2,460 tokens（预算 2,500，余量 40）
+- 三件套锁定：Governance `ac06c69` / Manager `dc6927a` / Coding `534abdd`
+
 ## 三条命令
 
 要求：Python 3.9+ 与 Git。
@@ -51,17 +58,21 @@ python init.py
 ```text
 project-initial/
 ├── README.md                  # 人类入口
+├── CHANGELOG.md               # 版本变更记录
+├── CHECKLIST.md               # 当前交付状态与设计边界
 ├── AGENTS.md                  # 路由型操作契约（含 init.py 生成的路由块）
 ├── init.py                    # 一次性脚手架脚本
 ├── config/
 │   └── triad.json             # 三件套来源、commit 锁、挂载路径、预算
-├── .env.example               # GITHUB_TOKEN（仅私有 fork 需要）
-├── .gitignore                 # 忽略 .ai-triad/、.env、HANDOFF.md 等
 ├── docs/
 │   ├── STARTUP-ROUTING.md     # 启动链与 token 预算的说明
 │   └── HANDOFF.template.md    # 覆盖式 HANDOFF.md 的格式模板
-└── tests/
-    └── test_init.py           # 离线测试（本地 git 仓库夹具）
+├── tests/
+│   └── test_init.py           # 离线测试（本地 git 仓库夹具）
+├── .env.example               # GITHUB_TOKEN（仅私有 fork 需要）
+├── .gitignore                 # 忽略 .ai-triad/、.env、HANDOFF.md 等
+├── .gitattributes             # 统一换行符
+└── LICENSE                    # MIT
 ```
 
 ## 配置
