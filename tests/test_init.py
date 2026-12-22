@@ -328,6 +328,37 @@ class InitTestCase(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertIn("[warn]", check.stdout)
 
+    def test_check_updates_reports_all_current_without_writing(self) -> None:
+        fixtures = self.make_fixtures()
+        workspace = self.make_workspace(fixtures)
+        agents_before = (workspace / "AGENTS.md").read_text(encoding="utf-8")
+
+        result = self.run_init(workspace, "--check-updates")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("(up to date)"), 3)
+        self.assertNotIn("(update available)", result.stdout)
+        self.assertIn("no pinned updates available", result.stdout)
+        self.assertFalse((workspace / ".ai-triad").exists())
+        self.assertEqual((workspace / "AGENTS.md").read_text(encoding="utf-8"), agents_before)
+
+    def test_check_updates_reports_available_update_without_writing(self) -> None:
+        fixtures = self.make_fixtures()
+        workspace = self.make_workspace(fixtures)
+        gov = fixtures["governance"]
+        new_sha = add_commit(gov, "NOTES.md", "newer governance\n")
+        agents_before = (workspace / "AGENTS.md").read_text(encoding="utf-8")
+
+        result = self.run_init(workspace, "--check-updates")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("update available", result.stdout)
+        self.assertIn(new_sha[:7], result.stdout)
+        self.assertIn(gov.sha[:7], result.stdout)
+        self.assertIn("1 update(s) available", result.stdout)
+        self.assertFalse((workspace / ".ai-triad").exists())
+        self.assertEqual((workspace / "AGENTS.md").read_text(encoding="utf-8"), agents_before)
+
     def test_invalid_mount_is_rejected(self) -> None:
         fixtures = self.make_fixtures()
         workspace = self.make_workspace(fixtures)

@@ -18,21 +18,27 @@
 
 `AGENTS.md` 里的路由表由 `init.py` 根据 `config/triad.json` 生成（标记为 `project-initial:routing:start` / `project-initial:routing:end`）。改路由描述或挂载路径时改配置，不要手改生成块——手改会在下次运行时被覆盖，`--check` 也会报告它已过期。
 
+## 资源拉取与规范加载是两件事
+
+- **资源拉取**发生在 `init.py`：启动时按锁把三件套完整浅克隆到 `.ai-triad/`；项目展开期间不自动重新克隆。只有显式升级锁、`--refresh` 或挂载损坏时才重新拉取。
+- **规范加载**发生在任务里：收到任务指令后，Agent 先读根 `AGENTS.md`，只选一个匹配的入口契约；契约自身要求再读哪些文档才继续读。`ai-agent-manager` 的 `adapter prepare --task` 是任务级路由入口。
+- 不应按每个任务自动拉取上游：那会让锁失效，同一项目在不同 session 使用不同治理/门禁语义，并增加网络、凭据与上下文成本。任务发现规范缺口时，走“升级锁 → `--refresh` → 重跑门禁”的显式流程。
+
 ## 启动链包含哪些文件
 
 `init.py` 在生成后统计以下五份文件，全部按 UTF-8 解码后的字符数计算：
 
 | 文件 | 字符数（当前锁定版本） | 作用 |
 | --- | ---: | --- |
-| `AGENTS.md` | 1,219 | 路由契约与生成的路由表 |
+| `AGENTS.md` | 1,306 | 路由契约与生成的路由表 |
 | `config/triad.json` | 847 | 来源、commit 锁、挂载路径、预算 |
 | `.ai-triad/AI-Agent-Governance/AGENTS.md` | 3,653 | 治理面入口契约 |
 | `.ai-triad/ai-agent-manager/AGENTS.md` | 1,324 | 控制面入口契约 |
 | `.ai-triad/ai-coding/AGENTS.md` | 2,709 | 交付门禁面入口契约 |
-| **合计** | **9,752** | **≈ 2,438 tokens** |
+| **合计** | **9,839** | **≈ 2,460 tokens** |
 
 - 估算公式：`ceil(总字符数 / chars_per_token)`，`chars_per_token` 默认 4，对应“约 4 字符 / token”的常用粗算。
-- 预算：`budget_tokens` 默认 2,500。当前余量 62 tokens。
+- 预算：`budget_tokens` 默认 2,500。当前余量 40 tokens。
 - 超出预算时 `init.py` 打印 `[warn]` 并继续（退出码仍为 0）；`--check` 同样只警告不失败。预算的作用是提醒“启动链里混进了重型文件”，不是精确计费。
 
 > 这是保守程度有限的粗估：中文在真实 tokenizer 下通常高于 4 字符 / token，而英文往往接近或低于 4。它适合做趋势和护栏，不应被当作账单。若启动链接近上限，优先删减内容而不是调高 `budget_tokens`。
@@ -48,6 +54,13 @@ Agent 实际启动时会读它来确认挂载路径和锁定版本，所以它�
 - `commit` 非空时，`init.py` 直接按完整 SHA 浅取（`git fetch --depth 1 origin <sha>`），不跟随分支漂移。
 - 已有挂载的 `HEAD` 与锁不一致时，默认运行直接报错并提示 `python init.py --refresh`，不会悄悄把 Agent 路由到另一个版本。
 - `commit` 为 `null` 时退化为跟踪 `ref` 最新提交；脚本仍可使用，但可复现性下降，不建议在共享配置里这样写。
+- 远端不支持 shallow 时（如 dumb HTTP）自动退化为完整 fetch；Git for Windows 的 schannel 在非交互宿主下报 `SEC_E_NO_CREDENTIALS` 时自动改用 OpenSSL 重试一次。
+
+## 上游更新检查与升级节奏
+
+`python init.py --check-updates` 是只读联网模式：对每个条目用 `git ls-remote` 解析 `ref` 对应的上游 tip，与 `commit` 比较并报告 `up to date` / `update available`。它不写配置、不刷新路由块、不触碰挂载；成功执行时即使有可用更新也以 0 退出，网络或解析失败以非 0 退出。
+
+检查节奏：项目启动时；每个里程碑或阶段门禁前；任务确实发现规范缺口时。确认升级的步骤：审查上游变更 → 修改 `config/triad.json` 的 `commit` → `python init.py --refresh` → `python init.py --check` 与测试 → 提交 `config/triad.json` 和刷新后的 `AGENTS.md`。不要在任务中途静默升级。
 
 ## fail-closed 在哪里
 
@@ -59,7 +72,13 @@ Agent 实际启动时会读它来确认挂载路径和锁定版本，所以它�
 
 ## Handoff 为什么是覆盖式
 
-`AGENTS.md` 要求任务结束时只覆盖根目录 `HANDOFF.md`：YAML header 加不超过 3 行正文。它是给下一个 session 的“当前指针”，不是追加式日志；日志会不断增长并再次变成上下文黑洞。`HANDOFF.md` 被 `.gitignore` 忽略，属于本地工作状态，不进入仓库历史。
+`AGENTS.md` 要求任务结束时只覆盖根目录 `HANDOFF.md`，格式见 `docs/HANDOFF.template.md`。YAML header 至少记录：
+
+- `triad_lock`：本次任务实际使用的三件套短 SHA（取自 `AGENTS.md` 路由表），让下一个 session 知道用的是哪版规范；
+- `loaded`：本次实际读过的入口契约或关键文档，作为指针而不是完整阅读日志；
+- `next`：一个明确的下一步动作。
+
+正文不超过 3 行。它是给下一个 session 的“当前指针”，不是追加式日志；日志会不断增长并再次变成上下文黑洞。`HANDOFF.md` 被 `.gitignore` 忽略，属于本地工作状态，不进入仓库历史。
 
 ## 明确不进入启动链
 

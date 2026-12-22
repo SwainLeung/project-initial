@@ -24,7 +24,7 @@ python init.py
 2. **校验**：每个挂载的入口契约 `AGENTS.md` 必须存在，否则 fail-closed：报错退出，不刷新路由块。
 3. **生成与计量**：刷新根目录 `AGENTS.md` 中 `project-initial:routing` 标记之间的路由表；按“字符数 ÷ 4”粗估首次启动链的 token 成本，超过预算（默认 2,500）只警告、不阻断。
 
-当前锁定版本的实测启动链：**9,752 字符 ≈ 2,438 tokens**（预算 2,500，余量 62）。构成与依据见 [docs/STARTUP-ROUTING.md](docs/STARTUP-ROUTING.md)。
+当前锁定版本的实测启动链：**9,839 字符 ≈ 2,460 tokens**（预算 2,500，余量 40）。构成与依据见 [docs/STARTUP-ROUTING.md](docs/STARTUP-ROUTING.md)。
 
 ### 参数
 
@@ -33,6 +33,7 @@ python init.py
 | `python init.py` | 默认：缺少的挂载按锁克隆；已有且命中锁定 commit 的直接复用；刷新路由块并报告预算。幂等，可重复运行。 |
 | `python init.py --refresh` | 丢弃 `.ai-triad/` 下现有挂载，按 `config/triad.json` 重新克隆（升级锁或从损坏状态恢复时用）。 |
 | `python init.py --check` | 只校验不写入：挂载缺失、commit 不符、入口缺失、路由块过期均以非 0 退出；不联网。 |
+| `python init.py --check-updates` | 只读联网：用 `git ls-remote` 解析每个 `ref` 的上游 tip，与锁定 commit 对比并报告 `up to date` / `update available`；不写任何文件，有可用更新也以 0 退出。 |
 | `python init.py --help` | 查看帮助。 |
 
 ## 启动后 Agent 读什么
@@ -57,7 +58,8 @@ project-initial/
 ├── .env.example               # GITHUB_TOKEN（仅私有 fork 需要）
 ├── .gitignore                 # 忽略 .ai-triad/、.env、HANDOFF.md 等
 ├── docs/
-│   └── STARTUP-ROUTING.md     # 启动链与 token 预算的说明
+│   ├── STARTUP-ROUTING.md     # 启动链与 token 预算的说明
+│   └── HANDOFF.template.md    # 覆盖式 HANDOFF.md 的格式模板
 └── tests/
     └── test_init.py           # 离线测试（本地 git 仓库夹具）
 ```
@@ -77,7 +79,22 @@ project-initial/
 
 顶层 `budget_tokens`（默认 2500）与 `chars_per_token`（默认 4）控制预算报告。
 
-**升级锁**：取上游新的完整 SHA（例如 `git ls-remote <repo> refs/heads/main`），写入对应 `commit`，运行 `python init.py --refresh`，然后把 `config/triad.json` 与刷新后的 `AGENTS.md` 一起提交。
+**升级锁**：先运行 `python init.py --check-updates` 查看哪些源有更新；审查上游 diff 后，取新的完整 SHA（例如 `git ls-remote <repo> refs/heads/main`）写入对应 `commit`，运行 `python init.py --refresh`，再运行 `python init.py --check` 与测试，最后把 `config/triad.json` 与刷新后的 `AGENTS.md` 一起提交。
+
+## 随项目展开：升级节奏与 Handoff
+
+`init.py` 只在项目启动、显式升级锁或挂载损坏时拉取资源；任务执行期间不自动重新克隆三件套，避免规则版本在任务中途漂移。默认启动链只读根 `AGENTS.md`，再由任务指令选择对应的入口契约，其余文档只在任务明确需要时读取。
+
+建议的节奏：
+
+| 时机 | 动作 |
+| --- | --- |
+| 项目启动 | `python init.py` |
+| 每次接收任务 | 读根 `AGENTS.md`，只加载匹配的入口契约及其指向文件 |
+| 里程碑 / 阶段门禁 / 任务发现规范缺口 | `python init.py --check-updates` → 审查并升级锁 → `--refresh` → 重跑门禁与测试 |
+| 任务结束 | 覆盖根目录 `HANDOFF.md`：记录本次 `triad_lock`、`loaded` 契约、`next` 下一步与不超过 3 行正文 |
+
+`HANDOFF.md` 是本地指针，已被 `.gitignore` 忽略；格式见 [docs/HANDOFF.template.md](docs/HANDOFF.template.md)。关于“资源拉取”与“规范加载”为何分开，见 [docs/STARTUP-ROUTING.md](docs/STARTUP-ROUTING.md)。
 
 ## 私有 fork 与 GITHUB_TOKEN
 
@@ -104,7 +121,7 @@ python -m unittest discover -s tests -v
 python init.py --check
 ```
 
-测试完全离线：用本地临时 git 仓库模拟三件套，覆盖克隆、幂等复用、锁漂移、fail-closed、路由块刷新与 token 预算警告。
+测试完全离线：用本地临时 git 仓库与 localhost HTTP 夹具模拟三件套，覆盖克隆、幂等复用、锁漂移、fail-closed、路由块刷新、token 预算警告与 `--check-updates` 只读更新检查。
 
 ## License
 

@@ -313,6 +313,83 @@ def _fetch(tmp: Path, target: str, *, env: dict[str, str], token: str | None) ->
         _git(base + ["origin", target], env=env, token=token, ssl_backend=ssl_backend)
 
 
+def _ls_remote(repo: str, ref: str, *, env: dict[str, str], token: str | None) -> str:
+    """Resolve the commit ``ref`` currently points at on ``repo`` (read-only)."""
+    if ref.startswith("refs/"):
+        patterns = [ref, ref + "^{}"]
+    else:
+        patterns = [f"refs/heads/{ref}", f"refs/tags/{ref}", f"refs/tags/{ref}^{{}}"]
+    args = ["ls-remote", repo, *patterns]
+    try:
+        try:
+            proc = _git(args, env=env, token=token)
+        except InitError as exc:
+            message = str(exc)
+            if "schannel" not in message and "SEC_E_" not in message:
+                raise
+            print("[note] git schannel failed; retrying ls-remote with http.sslBackend=openssl")
+            proc = _git(args, env=env, token=token, ssl_backend="openssl")
+    except InitError as exc:
+        raise InitError(f"cannot query upstream {repo}: {exc}") from None
+
+    tips: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 2:
+            tips[parts[1].strip()] = parts[0].strip()
+
+    if ref.startswith("refs/"):
+        sha = tips.get(ref + "^{}") or tips.get(ref)
+    else:
+        sha = (
+            tips.get(f"refs/heads/{ref}")
+            or tips.get(f"refs/tags/{ref}^{{}}")
+            or tips.get(f"refs/tags/{ref}")
+        )
+    if not sha or not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+        raise InitError(f"cannot resolve ref {ref!r} at {repo}")
+    return sha.lower()
+
+
+def check_updates(specs: list[TriadSource], *, env: dict[str, str], token: str | None) -> int:
+    """Report whether each pinned source is behind its upstream ref.
+
+    Read-only: nothing is written and no mount is touched. Returns the number
+    of pinned sources that have a newer upstream commit.
+    """
+    print(f"[updates] comparing {CONFIG_REL} locks with upstream refs (read-only)")
+    updates = 0
+    for spec in specs:
+        upstream = _ls_remote(spec.repo, spec.ref, env=env, token=token)
+        if spec.commit is None:
+            print(
+                f"[unpinned] {spec.name:<10} follows {spec.ref} -> {upstream[:7]} "
+                "(no commit lock)"
+            )
+            continue
+        if upstream == spec.commit:
+            print(
+                f"[ok] {spec.name:<10} locked {spec.commit[:7]} == upstream "
+                f"{spec.ref} {upstream[:7]} (up to date)"
+            )
+        else:
+            updates += 1
+            print(
+                f"[update] {spec.name:<10} locked {spec.commit[:7]} != upstream "
+                f"{spec.ref} {upstream[:7]} (update available)"
+            )
+
+    if updates:
+        print(f"[updates] {updates} update(s) available. Nothing was changed.")
+        print(
+            f"          Review the upstream changes, edit {CONFIG_REL}, "
+            "then run `python init.py --refresh`."
+        )
+    else:
+        print("[updates] no pinned updates available; nothing to do.")
+    return updates
+
+
 def _clone_at(mount: Path, spec: TriadSource, *, env: dict[str, str], token: str | None) -> str:
     parent = mount.parent
     parent.mkdir(parents=True, exist_ok=True)
@@ -506,6 +583,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="verify mounts, entry contracts, routing block and budget without cloning or writing",
     )
+    group.add_argument(
+        "--check-updates",
+        action="store_true",
+        help="compare pinned commits with upstream refs (read-only, network required, writes nothing)",
+    )
     return parser
 
 
@@ -515,6 +597,11 @@ def main(argv: list[str] | None = None) -> int:
         specs, budget, chars_per_token = load_config()
         token = None if args.check else load_token()
         env = _git_env(token)
+
+        if args.check_updates:
+            print(f"project-initial: checking {len(specs)} triad sources against upstream (read-only)")
+            check_updates(specs, env=env, token=token)
+            return 0
 
         print(f"project-initial: {len(specs)} triad sources -> {TRIAD_DIR}/")
         if args.refresh:

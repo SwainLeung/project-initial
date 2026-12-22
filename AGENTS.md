@@ -23,4 +23,4 @@ Anything under `.ai-triad/` other than the three entry files above — notably `
 
 ## Handoff
 
-At task end, overwrite root `HANDOFF.md` with a YAML header plus at most 3 lines of prose. It is a pointer, not a session log.
+At task end, overwrite root `HANDOFF.md` (not a log): YAML `triad_lock` (the short SHAs above), `loaded` (entry contracts read this task), `next`; plus at most 3 lines of prose. Format: `docs/HANDOFF.template.md`.
